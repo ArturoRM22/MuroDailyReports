@@ -12,5 +12,7 @@ urlpatterns = [
     path("branch_settings/", views.BranchSettingsList.as_view(), name="branch_settings-list"),
     path("reports/", views.ReportList.as_view(), name="daily_reports-list"),
     path("reports/<int:pk>/", views.ReportDetail.as_view(), name="daily_reports-detail"),
+    path("reports/<int:report_pk>/expenses/", views.ExpenseList.as_view(), name="expenses-list"),
+    path("reports/<int:report_pk>/orders/", views.OrderList.as_view(), name="order-list"),
     path("api-token-auth/", obtain_auth_token),
-]
+] 

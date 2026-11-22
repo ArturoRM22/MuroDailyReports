@@ -80,8 +80,8 @@ class BranchSettings(models.Model):
     maseca_yield = models.DecimalField(max_digits=8, decimal_places=3, default=39)        # I10: sacks * 39
 
     # Harina
-    harina_sack_kg = models.DecimalField(max_digits=8, decimal_places=3, default=44)      # H13: G13/44
-    harina_yield = models.DecimalField(max_digits=8, decimal_places=3, default=88)        # I16: sacks * 88
+    harina_sack_kg = models.DecimalField(max_digits=8, decimal_places=3, default=25)      # H13: G13/25
+    harina_yield = models.DecimalField(max_digits=8, decimal_places=3, default=2)        # I16: sacks * B1
 
     # Default prices (copied into each new daily report, where they can be changed)
     default_tortilla_price = models.DecimalField(max_digits=8, decimal_places=2, default=0)

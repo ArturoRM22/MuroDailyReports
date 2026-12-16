@@ -73,7 +73,6 @@ class DailyReportAdmin(admin.ModelAdmin):
     date_hierarchy = "report_date"
     inlines = [ExpenseInline, OrderInline]
     readonly_fields = (
-        "production_kg", "expected_sales", "actual_sales", "difference",
         "created_by", "created_at", "updated_at", "closed_at",
     )
 
@@ -108,12 +107,27 @@ class DailyReportAdmin(admin.ModelAdmin):
         )}),
         ("Cierre", {"fields": ("routes_kg", "taco_sales", "counter_sales")}),
         ("Resultados (calculados)", {"fields": (
+            "corn_kg", "corn_tortilla_kg",
+            "maseca_bags_used", "maseca_tortilla_kg",
+            "harina_bags_used", "harina_tortilla_kg", "harina_money",
+            "expenses_total", "orders_total", "total_in", "total_out",
+            "sales_before_adjustments",
             "production_kg", "expected_sales", "actual_sales", "difference",
         )}),
         ("Otros", {"classes": ("collapse",), "fields": (
             "extra", "created_by", "created_at", "updated_at", "closed_at",
         )}),
     )
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj and obj.status == DailyReport.Status.CLOSED:
+            # A closed report is frozen at the model level; render everything
+            # as text so the guard is visible before it fires. status stays
+            # editable so an owner can reopen the day.
+            readonly += [f.name for f in DailyReport._meta.concrete_fields
+                         if f.editable and f.name != "status"]
+        return readonly
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)

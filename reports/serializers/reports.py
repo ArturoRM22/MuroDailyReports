@@ -1,13 +1,8 @@
 from rest_framework import serializers
 
-from ..models import BranchSettings, DailyReport
-
-
-def settings_for(branch, report_date):
-    """Latest settings row effective on report_date (None if no row exists)."""
-    return BranchSettings.objects.filter(
-        branch=branch, effective_from__lte=report_date,
-    ).order_by("-effective_from").first()
+from ..calculations import OWNER_ONLY_FIELDS, RESULT_FIELDS
+from ..models import DailyReport
+from ..services import recalculate, settings_for
 
 
 class DailyReportSerializer(serializers.ModelSerializer):
@@ -30,12 +25,21 @@ class DailyReportSerializer(serializers.ModelSerializer):
             "updated_at",
             "closed_at",
 
-            # Calculated fields
-            "production_kg",
-            "expected_sales",
-            "actual_sales",
-            "difference",
+            # Calculated server-side; the client can never send them.
+            *RESULT_FIELDS,
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # Employees must not see the money the day *should* have made: with
+        # expected_sales/difference visible they could tune inputs until the
+        # difference reads zero. Enforced server-side, so it holds for every
+        # response: list, detail, create, update.
+        if request is not None and getattr(request.user, "role", None) != "owner":
+            for name in OWNER_ONLY_FIELDS:
+                data.pop(name, None)
+        return data
 
     def create(self, validated_data):
         branch = validated_data["branch"]
@@ -53,7 +57,9 @@ class DailyReportSerializer(serializers.ModelSerializer):
         for price_field, default_field in self.PRICE_DEFAULTS.items():
             if price_field not in validated_data:          # client sent it -> leave as-is
                 validated_data[price_field] = getattr(row, default_field)
-        return super().create(validated_data)
+
+        obj = super().create(validated_data)
+        return recalculate(obj)
 
     def update(self, instance, validated_data):
         # Branch is immutable: settings resolution is per-branch, so a branch
@@ -73,4 +79,5 @@ class DailyReportSerializer(serializers.ModelSerializer):
                 )
             instance.branch_settings = row
 
-        return super().update(instance, validated_data)
+        obj = super().update(instance, validated_data)
+        return recalculate(obj)

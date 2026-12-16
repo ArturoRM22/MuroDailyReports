@@ -27,6 +27,20 @@ def money(**kwargs):
     """Pesos."""
     return models.DecimalField(max_digits=12, decimal_places=2, default=0, **kwargs)
 
+def result_qty(**kwargs):
+    """Calculated quantity: NULL until calculated, never user-editable."""
+    return models.DecimalField(
+        max_digits=12, decimal_places=3,
+        null=True, blank=True, editable=False, **kwargs,
+    )
+
+def result_money(**kwargs):
+    """Calculated money: NULL until calculated, never user-editable."""
+    return models.DecimalField(
+        max_digits=12, decimal_places=2,
+        null=True, blank=True, editable=False, **kwargs,
+    )
+
 
 # --------------------------------------------------------------------------
 # Branches and users
@@ -237,7 +251,7 @@ class DailyReport(models.Model):
     out_tortilla_kg = qty()           # Salida kilos de tortillas
     unsold_kg = qty()                 # Kilos que no se vendieron
     other_kg = qty()                  # Otros kilos
-    taco_kg = qty()                   # Taco a 18
+    taco_kg = qty()                   # Taco a 21
     restaurant_kg = qty()             # Kilos a restaurantes
 
     # ---- Closing figures typed by the employee -----------------------------
@@ -246,10 +260,34 @@ class DailyReport(models.Model):
     counter_sales = money()           # Venta del mostrador (actual money counted)
 
     # ---- Results (filled by the calculation module, not typed) -------------
-    production_kg = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
-    expected_sales = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-    actual_sales = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-    difference = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # One column per Excel cell. NULL = "never calculated".
+    # Regenerate with: manage.py recalculate_reports
+    #
+    # Corn
+    corn_kg = result_qty()                 # C14: total kg of corn used
+    corn_tortilla_kg = result_qty()        # C15: C14 * corn_yield
+
+    # Maseca
+    maseca_bags_used = result_qty()        # I8
+    maseca_tortilla_kg = result_qty()      # I9: I8 * maseca_yield
+
+    # Harina
+    harina_bags_used = result_qty()        # I13 - I14
+    harina_tortilla_kg = result_qty()      # I15: (I13-I14) * 25 * 2
+    harina_money = result_money()          # I17
+
+    # Money totals
+    expenses_total = result_money()             # F42
+    orders_total = result_money()               # J25
+    total_in = result_money()                   # C27
+    total_out = result_money()                  # C42
+    sales_before_adjustments = result_money()   # J36
+
+    # Final results
+    production_kg = result_qty()                # I34
+    expected_sales = result_money()             # J37
+    actual_sales = result_money()               # J40
+    difference = result_money()
 
     # Escape hatch for new or branch-specific fields, before they deserve a column
     extra = models.JSONField(default=dict, blank=True)
@@ -259,6 +297,29 @@ class DailyReport(models.Model):
             models.UniqueConstraint(fields=["branch", "report_date"], name="uniq_report_branch_date"),
         ]
         ordering = ["-report_date"]
+
+    # Fields that may still change once the report is CLOSED (owner reopen).
+    FROZEN_EXCEPT = frozenset({"id", "status", "closed_at", "updated_at"})
+
+    def save(self, *args, **kwargs):
+        """
+        A CLOSED report is frozen: any change beyond reopening it is refused
+        here, so admin, shell and future code paths cannot rewrite history.
+        The only writer allowed past this guard is the recalculate_reports
+        management command, via queryset .update().
+        """
+        if self.pk is not None:
+            stored = type(self).objects.filter(pk=self.pk).first()
+            if stored is not None and stored.status == self.Status.CLOSED:
+                for f in self._meta.concrete_fields:
+                    if f.name in self.FROZEN_EXCEPT:
+                        continue
+                    if getattr(self, f.name) != getattr(stored, f.name):
+                        raise ValidationError(
+                            "No se puede modificar un reporte cerrado. "
+                            "Un dueño debe reabrirlo primero."
+                        )
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.branch} - {self.report_date}"

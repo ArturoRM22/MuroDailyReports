@@ -29,6 +29,18 @@ class UserSerializer(serializers.ModelSerializer):
         validate_password(value, user=self.instance)
         return value
 
+    def validate(self, attrs):
+        # attrs lacks keys the client omitted; fall back to the instance
+        # (or the model default) so PATCH with one field still checks the pair.
+        role = attrs.get("role", self.instance.role if self.instance else User.Role.EMPLOYEE)
+        branch = attrs.get("branch", self.instance.branch if self.instance else None)
+
+        if role == User.Role.EMPLOYEE and branch is None:
+            raise serializers.ValidationError(
+                {"branch": "Un empleado debe tener una sucursal asignada."}
+            )   
+        return attrs
+
     def create(self, validated_data):
         password = validated_data.pop("password", None)
         if not password:

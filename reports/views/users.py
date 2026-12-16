@@ -22,6 +22,15 @@ class UserList(APIView):
         users = User.objects.all()
         return Response(UserSerializer(users, many=True).data)
 
+    def post(self, request):
+        if request.user.role != "owner":
+            return Response({"detail": "Solo el dueño puede crear usuarios"},
+                           status=status.HTTP_403_FORBIDDEN)
+        ser = UserSerializer(data=request.data, context={"request": request})
+        ser.is_valid(raise_exception=True)
+        obj = ser.save()
+        return Response(UserSerializer(obj).data, status=status.HTTP_201_CREATED)
+
 
 class UserDetail(APIView):
     def get(self, request, pk):

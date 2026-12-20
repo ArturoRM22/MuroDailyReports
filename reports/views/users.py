@@ -17,14 +17,14 @@ def serializer_class_for(request):
 class UserList(APIView):
     def get(self, request):
         if request.user.role != "owner":
-            return Response({"detail": "Solo el dueño puede consultar usuarios"},
+            return Response({"detail": "Solo el admnistrador puede consultar usuarios"},
                            status=status.HTTP_403_FORBIDDEN)
         users = User.objects.all()
         return Response(UserSerializer(users, many=True).data)
 
     def post(self, request):
         if request.user.role != "owner":
-            return Response({"detail": "Solo el dueño puede crear usuarios"},
+            return Response({"detail": "Solo el admnistrador puede crear usuarios"},
                            status=status.HTTP_403_FORBIDDEN)
         ser = UserSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)

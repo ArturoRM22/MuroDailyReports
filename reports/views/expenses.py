@@ -5,7 +5,17 @@ from rest_framework.views import APIView
 
 from ..models import DailyReport, Expense
 from ..permissions import scoped_branches
-from ..serializers import ExpenseSerializer
+from ..serializers import DailyReportSerializer, ExpenseSerializer
+
+
+def _report_payload(request, report):
+    """
+    Fresh report after the signal recalculated it, serialized through the same
+    serializer as GET /reports/<id>/ so employees still never see owner fields.
+    Returned with child mutations to save the frontend a follow-up GET.
+    """
+    report.refresh_from_db()
+    return DailyReportSerializer(report, context={"request": request}).data
 
 
 class ExpenseList(APIView):
@@ -26,7 +36,10 @@ class ExpenseList(APIView):
         ser = ExpenseSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
         obj = ser.save(report=report)          # injected, never client-chosen
-        return Response(ExpenseSerializer(obj).data, status=status.HTTP_201_CREATED)
+        return Response(
+            {"expense": ExpenseSerializer(obj).data, "report": _report_payload(request, report)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ExpenseDetail(APIView):
@@ -51,12 +64,16 @@ class ExpenseDetail(APIView):
         ser = ExpenseSerializer(obj, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
         obj = ser.save()      # post_save signal recalculates the parent report
-        return Response(ExpenseSerializer(obj).data)
+        return Response({
+            "expense": ExpenseSerializer(obj).data,
+            "report": _report_payload(request, obj.report),
+        })
 
     def delete(self, request, report_pk, pk):
         obj = self._get(request, report_pk, pk)
         if obj.report.status == DailyReport.Status.CLOSED:
             return Response({"detail": "Este reporte está cerrado."},
                             status=status.HTTP_403_FORBIDDEN)
+        report = obj.report
         obj.delete()          # post_delete signal recalculates the parent report
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response({"report": _report_payload(request, report)})

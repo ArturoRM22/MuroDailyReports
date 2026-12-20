@@ -19,7 +19,7 @@ class BranchList(APIView):
 
     def post(self, request):
         if request.user.role != "owner":
-            return Response({"detail": "Solo el dueño puede crear sucursales."},
+            return Response({"detail": "Solo el admnistrador puede crear sucursales."},
                             status=status.HTTP_403_FORBIDDEN)
         ser = BranchSerializer(data=request.data)
         ser.is_valid(raise_exception=True)      # ← without this, bad input = 500
@@ -33,7 +33,10 @@ class BranchDetail(APIView):
         return Response(BranchSerializer(obj).data)
 
     def patch(self, request, pk):
-        obj = get_object_or_404(scoped_branches(request.user), pk=pk)
+        if request.user.role != "owner":
+            return Response({"detail": "Solo el admnistrador puede editar sucursales."},
+                            status=status.HTTP_403_FORBIDDEN)
+        obj = get_object_or_404(Branch.objects.all(), pk=pk)
 
         ser = BranchSerializer(
             obj, data=request.data, partial=True, context={"request": request}
@@ -46,7 +49,7 @@ class BranchDetail(APIView):
 
     def delete(self, request, pk):
         if request.user.role != "owner":
-            return Response({"detail": "Solo el dueño puede eliminar sucursales."},
+            return Response({"detail": "Solo el admnistrador puede eliminar sucursales."},
                             status=status.HTTP_403_FORBIDDEN)
         obj = get_object_or_404(Branch.objects.all(), pk=pk)
         obj.is_active = False                  # soft delete, see below

@@ -17,12 +17,30 @@ class BranchSettingsSerializer(serializers.ModelSerializer):
             "aluminio_rate", "kilo25_rate", "masa_out_rate"
         ]
         read_only_fields = ["id"]
+        # The auto-generated UniqueTogetherValidator would answer in English
+        # (non_field_errors); validate() below returns a Spanish message on
+        # the effective_from field instead.
+        validators = []
 
     def validate(self, attrs):
         """
         Instantiates an uncommitted model object and runs model-level .clean()
         so Django's validation errors are caught and returned as DRF 400 errors.
         """
+        # The unique constraint would otherwise surface as a 500 IntegrityError.
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        effective_from = attrs.get("effective_from", getattr(self.instance, "effective_from", None))
+        if branch is not None and effective_from is not None:
+            existing = BranchSettings.objects.filter(
+                branch=branch, effective_from=effective_from
+            )
+            if self.instance is not None:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise serializers.ValidationError({
+                    "effective_from": "Ya existe una configuración para esta sucursal en esa fecha."
+                })
+
         # Create a temporary instance with the incoming data
         instance = BranchSettings(**attrs)
         try:

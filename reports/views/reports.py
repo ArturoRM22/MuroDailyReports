@@ -138,7 +138,7 @@ class ReportDetail(APIView):
 
     def delete(self, request, pk):
         if request.user.role != "owner":
-            return Response({"detail": "Solo el dueño puede eliminar reportes."},
+            return Response({"detail": "Solo el admnistrador puede eliminar reportes."},
                             status=status.HTTP_403_FORBIDDEN)
 
         obj = get_object_or_404(DailyReport.objects.all(), pk=pk)
